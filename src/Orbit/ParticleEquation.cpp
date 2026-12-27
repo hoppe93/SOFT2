@@ -169,8 +169,6 @@ Vector<6>& ParticleEquation::InitializeParticle(Particle *part, Vector<6>& zval)
  * solution:       6D solution to this equation (1-by-(6*ntimesteps) dimensional).
  * solution2:      Secondary 6D solution to use to calculate Jacobian determinant
  *                 (set to nullptr if spatial Jacobian determinant shouldn't be calculated).
- * timingSolution: If not nullptr, and 'forceNumerical' is false, uses this solution
- *                 to compute the Jacobian.
  * o:              Orbit object to store the converted result in.
  * nudge:          Nudge value used when calculating 'solution2'.
  * cl:             Orbit class (trapped, passing or unkown). If 'unknown', then this
@@ -178,7 +176,7 @@ Vector<6>& ParticleEquation::InitializeParticle(Particle *part, Vector<6>& zval)
  * forceNumerical: Force the guiding-center Jacobian to be computed numerically.
  */
 void ParticleEquation::ToOrbitQuantities(
-	slibreal_t *solution, slibreal_t *solution2, slibreal_t *timingSolution,
+	slibreal_t *solution, slibreal_t *solution2,
     Orbit *o, slibreal_t nudge, orbit_class_t cl, bool forceNumerical
 ) {
     slibreal_t X,Y,Z;
@@ -250,10 +248,7 @@ void ParticleEquation::ToOrbitQuantities(
         gamma[i] = sqrt(p2[i] + 1.0);
     }
 
-    if (timingSolution != nullptr && forceNumerical == false)
-        this->CalculateJacobians(timingSolution, nullptr, o, nudge, forceNumerical);
-    else
-        this->CalculateJacobians(solution, solution2, o, nudge, forceNumerical);
+    this->CalculateJacobians(solution, solution2, o, nudge, forceNumerical);
 
     if (cl == ORBIT_CLASS_UNKNOWN)
         o->SetClassification(ClassifyOrbitPpar(ppar, nt));

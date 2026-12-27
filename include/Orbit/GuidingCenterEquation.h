@@ -33,11 +33,12 @@ class GuidingCenterEquation : public SOFTEquation {
         Vector<6>& Evaluate(const slibreal_t T, const Vector<6>& zval, Vector<6>& dzdt) { return Evaluate(T,zval,dzdt,nullptr); }
 		Vector<6>& Evaluate(const slibreal_t, const Vector<6>&, Vector<6>&, slibreal_t* gamma);
         virtual slibreal_t EvaluateBdot(const slibreal_t*, slibreal_t&) override;
+        virtual slibreal_t EvaluateLaunchJacobian(Particle*) override;
         slibreal_t GetPositionR(slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t);
         slibreal_t GetPositionZ(slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t);
         bool IncludesDrifts() { return this->include_drifts; }
         Vector<6>& InitializeParticle(Particle*, Vector<6>&);
-        void ToOrbitQuantities(slibreal_t*, slibreal_t*, slibreal_t*, Orbit*, slibreal_t, orbit_class_t, bool);
+        void ToOrbitQuantities(slibreal_t*, slibreal_t*, Orbit*, slibreal_t, orbit_class_t, bool);
 		void ToggleDrifts(bool);
 };
 

@@ -197,14 +197,8 @@ Parameter details
    :Mandatory: *No*
 
    The poloidal magnetic flux, :math:`\Psi`, given on the same :math:`R`-:math:`Z`
-   grid as the magnetic field components. If the magnetic flux is provided,
-   SOFT can evaluate the Jacobian for the guiding-center transformation using an
-   analytical expression instead of numerically (which is forced otherwise).
-
-   *Numerical evaluation of the Jacobian is associated with instabilities in
-   certain parts of phase space and its accuracy can at most be computed to a
-   relative error equal to the square root of the tolerance used for solving
-   the guiding-center orbit.*
+   grid as the magnetic field components. The flux is not needed for evaluating
+   the Jacobian of the guiding-center transformation.
 
 .. option:: r
 

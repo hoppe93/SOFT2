@@ -133,8 +133,6 @@ void Orbit::CopyTo(Orbit *o) {
  * intg2:            Second integrator object containing the solution of a
  *                   (very) slightly different orbit, that can be used to
  *                   calculate the spatial Jacobian determinant.
- * timingIntegrator: If not nullptr, and if 'forceNumerical = false', use
- *                   only this integrator to calculate the Jacobian.
  * eqn:              Pointer to SOFTEquation solved by the integrator.
  * nudge:            Nudge value used to generate 'intg2'.
  * forceNumerical:   Force the guiding-center Jacobian to be computed
@@ -142,7 +140,6 @@ void Orbit::CopyTo(Orbit *o) {
  */
 Orbit *Orbit::Create(
 	slibreal_t tend, Integrator<6> *intg1, Integrator<6> *intg2,
-    Integrator<6> *timingIntegrator,
 	SOFTEquation *eqn, Particle *p, slibreal_t nudge,
 	orbit_class_t cl, bool forceNumerical
 ) {
@@ -160,7 +157,7 @@ Orbit *Orbit::Create(
     );
 
     // Evaluate secondary orbit if available
-    slibreal_t *sol2 = nullptr, *timsol = nullptr;
+    slibreal_t *sol2 = nullptr;
     if (intg2 != nullptr) {
         intg2->OutputDense(
             this->ntau,
@@ -169,17 +166,9 @@ Orbit *Orbit::Create(
         );
 
         sol2 = this->_solution2;
-    } else if (timingIntegrator != nullptr) {
-        timingIntegrator->OutputDense(
-            this->ntau,
-            0.0, tend,
-            this->_solution2, this->tau
-        );
-
-        timsol = this->_solution2;
     }
 
-    eqn->ToOrbitQuantities(this->_solution, sol2, timsol, this, nudge, cl, forceNumerical);
+    eqn->ToOrbitQuantities(this->_solution, sol2, this, nudge, cl, forceNumerical);
 
     // Avoid double-counting trapped orbits
     if (this->orbitClass == ORBIT_CLASS_TRAPPED && p->GetTrappedWeight() != 1) {

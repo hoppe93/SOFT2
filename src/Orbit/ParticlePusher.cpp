@@ -587,12 +587,12 @@ Orbit *ParticlePusher::Push(Particle *p) {
         orbit_class_t cl = ORBIT_CLASS_STAGNATION;
         slibreal_t time = this->integrator1->LastTime();
 
-        return retorbit->Create(time, this->integrator1, nullptr, this->timingIntegrator, this->equation, p, this->nudge_value, cl, this->forceNumericalJacobian);
+        return retorbit->Create(time, this->integrator1, nullptr, this->equation, p, this->nudge_value, cl, this->forceNumericalJacobian);
     } else if (outside_domain_flag) {
         orbit_class_t cl = ORBIT_CLASS_COLLIDED;
         slibreal_t time = this->integrator1->LastTime();
 
-        return retorbit->Create(time, this->integrator1, nullptr, this->timingIntegrator, this->equation, p, this->nudge_value, cl, this->forceNumericalJacobian);
+        return retorbit->Create(time, this->integrator1, nullptr, this->equation, p, this->nudge_value, cl, this->forceNumericalJacobian);
     }
 
     if (this->timeunit == ORBITTIMEUNIT_POLOIDAL) {
@@ -610,12 +610,12 @@ Orbit *ParticlePusher::Push(Particle *p) {
     else
         cl1 = this->equation->ClassifyOrbit(this->integrator1);
 
-    if (this->calculateJacobianOrbit && (!this->magfield->HasMagneticFlux() || this->forceNumericalJacobian)) {
+    if (this->calculateJacobianOrbit && this->forceNumericalJacobian) {
         EvaluateSecondaryOrbit(p, Particle::NUDGE_OUTWARDS);
 
         if (outside_domain_flag) {
             slibreal_t time = this->integrator1->LastTime();
-            return retorbit->Create(time, this->integrator1, nullptr, this->timingIntegrator, this->equation, p, this->nudge_value, ORBIT_CLASS_COLLIDED, this->forceNumericalJacobian);
+            return retorbit->Create(time, this->integrator1, nullptr, this->equation, p, this->nudge_value, ORBIT_CLASS_COLLIDED, this->forceNumericalJacobian);
         }
 
         orbit_class_t cl2 = this->equation->ClassifyOrbit(this->integrator2);
@@ -627,15 +627,15 @@ Orbit *ParticlePusher::Push(Particle *p) {
     // Choose last time step
     switch (this->timeunit) {
         case ORBITTIMEUNIT_SECONDS:
-            if (this->calculateJacobianOrbit && (!this->magfield->HasMagneticFlux() || this->forceNumericalJacobian))
-                return retorbit->Create(this->maxtime, this->integrator1, this->integrator2, this->timingIntegrator, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
+            if (this->calculateJacobianOrbit && this->forceNumericalJacobian)
+                return retorbit->Create(this->maxtime, this->integrator1, this->integrator2, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
             else
-                return retorbit->Create(this->maxtime, this->integrator1, nullptr, this->timingIntegrator, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
+                return retorbit->Create(this->maxtime, this->integrator1, nullptr, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
         default:
-            if (this->calculateJacobianOrbit && (!this->magfield->HasMagneticFlux() || this->forceNumericalJacobian))
-                return retorbit->Create(poltime, this->integrator1, this->integrator2, this->timingIntegrator, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
+            if (this->calculateJacobianOrbit && this->forceNumericalJacobian)
+                return retorbit->Create(poltime, this->integrator1, this->integrator2, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
             else
-                return retorbit->Create(poltime, this->integrator1, nullptr, this->timingIntegrator, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
+                return retorbit->Create(poltime, this->integrator1, nullptr, this->equation, p, this->nudge_value, cl1, this->forceNumericalJacobian);
     }
 }
 

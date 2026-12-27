@@ -62,9 +62,21 @@ Options
    :Default value: ``no``
    :Allowed values: A boolean value; ``yes`` or ``no``.
 
-   Force the guiding-center Jacobian to be computed numerically. If ``no``, an
-   analytical expression will instead be used for the Jacobian. The numerical
-   approach is slower, prone to instabilities and in general discouraged.
+   Force the guiding-center Jacobian to be computed numerically. If ``no``, the
+   following analytical expression is used:
+
+   .. math::
+
+      \mathcal{J} = R_0 \frac{B_\parallel^\star}{B}
+      \left| \dot{Z}_0 - Z_0'(R_0)\,\dot{R}_0 \right|
+
+   where :math:`Z = Z_0(R)` is the surface of minimum magnetic field strength
+   along the orbits, from which all orbits are launched, :math:`R_0` is the
+   launch radius, :math:`(\dot{R}_0, \dot{Z}_0)` is the guiding-center velocity
+   at the launch point and :math:`B_\parallel^\star` is the effective parallel
+   magnetic field. The expression does not require the poloidal magnetic flux.
+   The numerical approach is slower, prone to instabilities and in general
+   discouraged.
 
 .. option:: nt
 

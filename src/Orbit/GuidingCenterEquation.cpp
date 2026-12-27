@@ -137,6 +137,49 @@ slibreal_t GuidingCenterEquation::EvaluateBdot(const slibreal_t *zval, slibreal_
 }
 
 /**
+ * Evaluates the spatial part of the Jacobian of the orbit coordinates
+ * in the launch point of the given particle,
+ *
+ *    R0 * B*par/B * |dZ/dt - Z0'(R0) * dR/dt|,
+ *
+ * where Z = Z0(R) is the surface which orbits are launched from (the
+ * points of minimum magnetic field strength). Multiplied by dR0 and
+ * the time step, this is the volume swept by the orbit during one time
+ * step (up to the momentum-space Jacobian, and dphi).
+ *
+ * The result holds for all times along the orbit, by Liouville's
+ * theorem.
+ *
+ * part: Particle whose launch point to evaluate the Jacobian in.
+ */
+slibreal_t GuidingCenterEquation::EvaluateLaunchJacobian(Particle *part) {
+    Vector<6> z, dzdt;
+    InitializeParticle(part, z);
+    Evaluate(0.0, z, dzdt);
+
+    const slibreal_t
+        X = z[COORD_X],
+        Y = z[COORD_Y],
+        R = hypot(X, Y),
+        dRdt = (X*dzdt[COORD_X] + Y*dzdt[COORD_Y]) / R,
+        dZdt = dzdt[COORD_Z];
+
+    // B*par / B
+    slibreal_t Bstarpar = 1.0;
+    if (this->include_drifts) {
+        struct magnetic_field_data &mfd = magfield->EvalDerivatives(X, Y, z[COORD_Z]);
+        slibreal_t BcurlB = 0;
+        for (int i = 0; i < 3; i++)
+            BcurlB += mfd.B[i] * mfd.curlB[i];
+
+        Bstarpar += part->GetMass()*LIGHTSPEED*z[COORD_PPAR] * BcurlB /
+            (part->GetCharge() * mfd.Babs*mfd.Babs*mfd.Babs);
+    }
+
+    return R * Bstarpar * fabs(dZdt - part->GetDZ0()*dRdt);
+}
+
+/**
  * Returns the radial coordinate of the guiding-center,
  * as defined by the given 6-dimensional solution vector.
  *
@@ -236,8 +279,6 @@ Vector<6>& GuidingCenterEquation::InitializeParticle(Particle *part, Vector<6>& 
  * solution:       6D solution to this equation (1-by-(6*ntimesteps) dimensional).
  * solution2:      Secondary 6D solution to use to calculate Jacobian determinant
  *                 (set to nullptr if spatial Jacobian determinant shouldn't be calculated).
- * timingSolution: Solution used for finding the poloidal transit time when solving a
- *                 particle equation motion. Hence not used here.
  * o:              Orbit object to store converted result in.
  * nudge:          Nudge value used to calculate 'solution2'.
  * cl:             Orbit classification (trapped, passing or unknown). If 'unknown', this
@@ -245,7 +286,7 @@ Vector<6>& GuidingCenterEquation::InitializeParticle(Particle *part, Vector<6>& 
  * forceNumerical: Force the guiding-center Jacobian to be computed numerically.
  */
 void GuidingCenterEquation::ToOrbitQuantities(
-	slibreal_t *solution, slibreal_t *solution2, slibreal_t*,
+	slibreal_t *solution, slibreal_t *solution2,
     Orbit *o, slibreal_t nudge, orbit_class_t cl, bool forceNumerical
 ) {
     Vector<6> dzdt;
