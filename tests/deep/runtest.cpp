@@ -13,6 +13,7 @@
 
 // Tests
 #include "Orbit/ParticlePusher/Test_ParticlePusher.h"
+#include "PhaseSpace/Test_MinimumBSurface.h"
 #include "PhaseSpace/Test_Particle.h"
 #include "PhaseSpace/Test_ParticleGenerator.h"
 #include "Tools/Radiation/Models/AngularDistribution/Output_AngularDistributionDrifts.h"
@@ -35,6 +36,7 @@ void add_test(UnitTest *t) {
 	tests.push_back(t);
 }
 void init() {
+    add_test(new Test_MinimumBSurface("minimum_b_surface"));
 	add_test(new Test_Particle("particle"));
     add_test(new Test_ParticleGenerator("particle_generator"));
     add_test(new Test_ParticlePusher("particle_pusher"));

@@ -32,6 +32,7 @@ class GuidingCenterEquation : public SOFTEquation {
 
         Vector<6>& Evaluate(const slibreal_t T, const Vector<6>& zval, Vector<6>& dzdt) { return Evaluate(T,zval,dzdt,nullptr); }
 		Vector<6>& Evaluate(const slibreal_t, const Vector<6>&, Vector<6>&, slibreal_t* gamma);
+        virtual slibreal_t EvaluateBdot(const slibreal_t*, slibreal_t&) override;
         slibreal_t GetPositionR(slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t);
         slibreal_t GetPositionZ(slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t, slibreal_t);
         bool IncludesDrifts() { return this->include_drifts; }

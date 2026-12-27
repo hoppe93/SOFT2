@@ -181,6 +181,27 @@ Orbit *Orbit::Create(
 
     eqn->ToOrbitQuantities(this->_solution, sol2, timsol, this, nudge, cl, forceNumerical);
 
+    // Avoid double-counting trapped orbits
+    if (this->orbitClass == ORBIT_CLASS_TRAPPED && p->GetTrappedWeight() != 1) {
+        for (unsigned int i = 0; i < this->ntau; i++)
+            this->Jdtdrho[i] *= p->GetTrappedWeight();
+    }
+
+    return this;
+}
+
+/**
+ * Mark this orbit as discarded, meaning that it should not be
+ * passed on to any tools.
+ *
+ * p: Particle which the orbit belongs to.
+ */
+Orbit *Orbit::Discard(Particle *p) {
+    this->ir = p->GetIndexR();
+    this->ip1 = p->GetIndexP1();
+    this->ip2 = p->GetIndexP2();
+    this->orbitClass = ORBIT_CLASS_DISCARDED;
+
     return this;
 }
 

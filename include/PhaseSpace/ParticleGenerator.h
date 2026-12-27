@@ -8,6 +8,7 @@
 class ParticleGenerator;
 
 #include "config.h"
+#include "PhaseSpace/MinimumBSurface.h"
 #include "PhaseSpace/Particle.h"
 #include "SOFT.h"
 
@@ -27,6 +28,8 @@ class ParticleGenerator {
                    **rhoeff, rhomax, rhomin;
         slibreal_t *rgrid=nullptr, *p1grid=nullptr, *p2grid=nullptr, *zetagrid=nullptr;
 		slibreal_t *distribution_f=nullptr;
+        MinimumBSurface *minimumB=nullptr;  // Points from which orbits are launched
+        slibreal_t ximin, ximax;            // Range of pitches covered by the momentum grid
 		slibreal_t charge, mass;
 		unsigned int ir, i1, i2, izeta,
 					 nr, n1, n2, nzeta,
@@ -52,7 +55,6 @@ class ParticleGenerator {
 
 		Particle *AllocateParticle();
 		slibreal_t CalculateRadialOrbitDriftShift(MagneticField2D*, const slibreal_t, const slibreal_t, const slibreal_t, const slibreal_t);
-        slibreal_t CalculateVerticalOrbitDriftShift(MagneticField2D*, const slibreal_t, const slibreal_t, const slibreal_t, const slibreal_t, const slibreal_t);
 		void _Calculate_Xpol(MagneticField2D*, bool, const slibreal_t, const slibreal_t, const slibreal_t, const slibreal_t, const slibreal_t, const slibreal_t, slibreal_t&, slibreal_t&);
 
 #ifdef WITH_MPI
@@ -61,8 +63,13 @@ class ParticleGenerator {
 		bool Generate(Particle*, MagneticField2D*, DistributionFunction *f=nullptr);
         void GenerateCoordinateGrids(enum MPI_Distribute_Mode mpi_distribute_parameter=MPI_Distribute_Mode::MPI_DISTMODE_RADIUS);
         void GenerateRhoeffTable(MagneticField2D*);
+        void DeterminePitchRange();
+        bool LocateLaunchPoint(
+            MagneticField2D*, const unsigned int, const slibreal_t,
+            const slibreal_t, const slibreal_t, slibreal_t&, slibreal_t&
+        );
         void GetRadialCoordinate(ConfigBlock*, const std::string&, slibreal_t, slibreal_t);
-		void InitializeParticle(
+		bool InitializeParticle(
             Particle*, DistributionFunction*, MagneticField2D*,
             const slibreal_t, const slibreal_t, const slibreal_t, const slibreal_t,
             const unsigned int, const unsigned int, const unsigned int, const unsigned int

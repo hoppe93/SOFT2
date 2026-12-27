@@ -101,6 +101,10 @@ void SOFTLocal::Run(unsigned int *invalid) {
         
         o = pp->Push(p);
 
+        // The same orbit is also launched from another grid point
+        if (o->GetClassification() == ORBIT_CLASS_DISCARDED)
+            continue;
+
         // Pass orbit to tools (whether it was completed or not)
         this->thandler->Handle(o, p);
     }

@@ -57,6 +57,31 @@ and the two momentum parameters chosen must span all of momentum space together.
 | :option:`@ParticleGenerator xi`      | Momentum | Cosine of particle pitch angle, :math:`\xi = \cos\theta_{\rm p}`.                                   |
 +--------------------------------------+----------+-----------------------------------------------------------------------------------------------------+
 
+Launch point
+^^^^^^^^^^^^
+The spatial parameter specifies the major radius of the point *along the orbit
+in which the magnetic field strength has its minimum*. The momentum parameters
+refer to the same point. The vertical position of the point is calculated by
+SOFT from the magnetic field, and does not need to be specified. This has the
+following consequences:
+
+- When orbit drifts are included, some grid points are not the minimum of any
+  orbit, and are skipped. Orbits with the lowest magnetic field strength on
+  the *inside* of the magnetic axis also exist, for one sign of the parallel
+  momentum. To include them, use
+  :option:`@ParticleGenerator rho` (or negative values of
+  :option:`@ParticleGenerator r` or :option:`@ParticleGenerator a`) to extend
+  the radial grid to the inside of the magnetic axis.
+- Trapped orbits have one minimum on each leg of the orbit. With orbit drifts,
+  the orbit is only launched from the lowest of them. Without orbit drifts, the
+  two are equivalent, and if both signs of the pitch are part of the momentum
+  grid, each of the two orbits contributes with weight 1/2.
+
+If :option:`@ParticleGenerator position` is set to ``particle``, the guiding-center
+is offset by one Larmor radius from the point described above. The orbit
+then does not start exactly in the minimum, and trapped orbits are not checked
+for a second minimum.
+
 Example configuration
 ^^^^^^^^^^^^^^^^^^^^^
 

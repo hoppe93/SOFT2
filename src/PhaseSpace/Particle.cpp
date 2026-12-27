@@ -38,15 +38,16 @@ void Particle::InitializePosition(
 
 /**
  * Nudge this particle, i.e. move it in the outwards
- * radial direction by the given amount.
+ * radial direction by the given amount. The particle is moved
+ * along the minimum-B surface, i.e. z0 is also updated.
  *
  * dr: Amount by which to move the particle in r (in meters).
  */
 void Particle::Nudge(const slibreal_t dr, enum nudge_direction nd) {
     if (nd == NUDGE_OUTWARDS)
-        this->InitializePosition(position_type, rho+dr, z0, drho, drift_shift);
+        this->InitializePosition(position_type, rho+dr, z0+dr*dz0, drho, drift_shift);
     else
-        this->InitializePosition(position_type, rho-dr, z0, drho, drift_shift);
+        this->InitializePosition(position_type, rho-dr, z0-dr*dz0, drho, drift_shift);
 }
 
 /***********

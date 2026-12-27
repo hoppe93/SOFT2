@@ -43,6 +43,15 @@ slibreal_t SOFTEquation::GetPositionZ(const Vector<6>& x) {
 }
 
 /**
+ * Evaluates a quantity with the same sign as the time derivative
+ * of the magnetic field strength along the orbit. Only
+ * available for guiding-center equations.
+ */
+slibreal_t SOFTEquation::EvaluateBdot(const slibreal_t*, slibreal_t&) {
+    throw SOFTException("Internal: 'EvaluateBdot()' is not implemented for this equation.");
+}
+
+/**
  * Calculates the phase-space Jacobian denoted
  * 'J' in the SOFT documentation from the other
  * quantities of this SOFTEquation.
@@ -81,18 +90,22 @@ void SOFTEquation::CalculateJacobians(slibreal_t *solution, slibreal_t *solution
             u0  = p0*LIGHTSPEED / g0,
             *X0 = o->GetX(),
             R0  = hypot(X0[0], X0[1]),
-            Z0  = X0[2];
+            Z0  = X0[2],
+            // All derivatives with respect to R0 must be taken along the
+            // surface that orbits are launched from, Z = Z0(R0)
+            dZ0 = particle->GetDZ0();
 
         struct flux_diff *fd = magfield->EvalFluxDerivatives(X0);
-        slibreal_t dpsi_dR    = fd->dpsi_dR/(2*M_PI);
+        slibreal_t dpsi_dR    = (fd->dpsi_dR + dZ0*fd->dpsi_dZ)/(2*M_PI);
 
         if (this->globset->include_drifts) {
             struct magnetic_field_data mfd = magfield->EvalDerivatives(R0, 0.0, Z0);
 
             slibreal_t
                 bphi       = mfd.B[1] / B0,
-                dB0_dR     = mfd.gradB[0],
-                dbphiR0_dR = bphi + R0/B0*mfd.J[1][0] - bphi*R0/B0*dB0_dR;
+                dB0_dR     = mfd.gradB[0] + dZ0*mfd.gradB[2],
+                dBphi_dR   = mfd.J[1][0]  + dZ0*mfd.J[1][2],
+                dbphiR0_dR = bphi + R0/B0*dBphi_dR - bphi*R0/B0*dB0_dR;
 
             slibreal_t
                 T1 = q_m*dpsi_dR*xi0,
