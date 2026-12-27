@@ -12,6 +12,7 @@
 #include "UnitTest.h"
 
 // Tests
+#include "Orbit/Jacobian/Test_Jacobian.h"
 #include "Orbit/ParticlePusher/Test_ParticlePusher.h"
 #include "PhaseSpace/Test_MinimumBSurface.h"
 #include "PhaseSpace/Test_Particle.h"
@@ -36,6 +37,7 @@ void add_test(UnitTest *t) {
 	tests.push_back(t);
 }
 void init() {
+    add_test(new Test_Jacobian("jacobian"));
     add_test(new Test_MinimumBSurface("minimum_b_surface"));
 	add_test(new Test_Particle("particle"));
     add_test(new Test_ParticleGenerator("particle_generator"));

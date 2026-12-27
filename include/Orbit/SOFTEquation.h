@@ -39,11 +39,12 @@ class SOFTEquation : public IntegratorEquation<6> {
         slibreal_t GetPositionZ(const Vector<6>&);
 
         virtual slibreal_t EvaluateBdot(const slibreal_t*, slibreal_t&);
+        virtual slibreal_t EvaluateLaunchJacobian(Particle*) = 0;
 
         virtual orbit_type_t GetOrbitType() const = 0;
 
         virtual Vector<6>& InitializeParticle(Particle*, Vector<6>&) = 0;
-        virtual void ToOrbitQuantities(slibreal_t*, slibreal_t*, slibreal_t*, Orbit*, slibreal_t, orbit_class_t, bool) = 0;
+        virtual void ToOrbitQuantities(slibreal_t*, slibreal_t*, Orbit*, slibreal_t, orbit_class_t, bool) = 0;
 };
 
 #endif/*_SOFT_EQUATION*/
