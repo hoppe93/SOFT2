@@ -25,6 +25,9 @@ target_include_directories(softtests PRIVATE "${deep}")
 
 # Imported targets are only visible in the directory where they were found.
 find_package(OpenMP REQUIRED)
+if (NOT OFFICIAL_MATLAB)
+    find_package(HDF5 COMPONENTS CXX REQUIRED)
+endif ()
 
 # Compile and link with the same settings as 'soft'. The libraries, include
 # directories etc. are set on 'soft' in 'src/CMakeLists.txt'.
