@@ -96,7 +96,7 @@ Vector<3> Output_AngularDistributionDrifts::GetGuidingCenterMomentum(
     p.SetMass(m);
     p.InitializeMomentum(
         Particle::COORDINATE_PPAR, Particle::COORDINATE_PPERP,
-        ppar, pperp, 1.0, 1.0
+        ppar, pperp, 0.0, 1.0, 1.0, 1.0
     );
     p.InitializePosition(Particle::POSITION_GUIDINGCENTER, X[0], X[2], 1.0, 0.0);
 

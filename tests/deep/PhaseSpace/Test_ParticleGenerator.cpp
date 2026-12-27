@@ -65,7 +65,7 @@ slibreal_t Test_ParticleGenerator::GetDriftShift(
         p.SetMass(m);
         p.InitializeMomentum(
             Particle::COORDINATE_PPAR, Particle::COORDINATE_PPERP,
-            ppar, pperp, 1.0, 1.0
+            ppar, pperp, 0.0, 1.0, 1.0, 1.0
         );
         p.InitializePosition(Particle::POSITION_GUIDINGCENTER, X0, Z0, 1.0, 0.0);
 

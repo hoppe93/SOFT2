@@ -21,6 +21,7 @@ set(orbit
     "${PROJECT_SOURCE_DIR}/src/Orbit/SOFTEquation.cpp"
 )
 set(phasespace
+	"${PROJECT_SOURCE_DIR}/src/PhaseSpace/MinimumBSurface.cpp"
 	"${PROJECT_SOURCE_DIR}/src/PhaseSpace/Particle.cpp"
 	"${PROJECT_SOURCE_DIR}/src/PhaseSpace/Particle.momentum.cpp"
 	"${PROJECT_SOURCE_DIR}/src/PhaseSpace/ParticleGenerator.cpp"

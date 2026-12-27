@@ -301,12 +301,17 @@ ParticleGenerator::ParticleGenerator(MagneticField2D *mf, ConfigBlock *conf, str
     } else
         print_progress = false;
 
+    // Locate the points from which to launch orbits
+    this->minimumB = new MinimumBSurface(mf, this->rgrid, this->nr);
+    DeterminePitchRange();
+
     // Generate table of effective magnetic axis location
     // (if drifts are enabled)
     if (this->include_drifts)
         GenerateRhoeffTable(mf);
 }
 ParticleGenerator::~ParticleGenerator() {
+    delete this->minimumB;
     delete [] this->p2grid;
     delete [] this->p1grid;
     delete [] this->rgrid;
@@ -457,8 +462,12 @@ void ParticleGenerator::SetRadialCoordinate(MagneticField2D *mf, ConfigBlock *co
     else
         throw ParticleGeneratorException("No radial coordinate specified.");
 
-    if (this->r0 < this->rhomin)
+    // With drifts, orbits may have their point of minimum magnetic
+    // field on the inside of the magnetic axis.
+    if (!this->include_drifts && this->r0 < this->rhomin)
         throw ParticleGeneratorException("Invalid value assigned to inner initial radius. Must be on or to the right of the magnetic axis.");
+    else if (this->r0 <= mf->GetMinRadius())
+        throw ParticleGeneratorException("Invalid value assigned to inner initial radius. Must be inside the plasma.");
     else if (this->r1 > this->rhomax)
         SOFT::PrintWarning("Outer initial radius is outside domain.");
         //throw ParticleGeneratorException("Invalid value assigned to outer initial radius. Must be inside device/separatrix.");
@@ -591,8 +600,12 @@ Particle *ParticleGenerator::AllocateParticle() {
  * ir:   Radial coordinate index.
  * i1:   Momentum coordinate 1 index.
  * i2:   Momentum coordinate 2 index.
+ *
+ * RETURNS true if the particle can be launched. If the given point is
+ * not a minimum of the magnetic field strength along the orbit, the
+ * particle should be skipped and 'false' is returned.
  */
-void ParticleGenerator::InitializeParticle(
+bool ParticleGenerator::InitializeParticle(
 	Particle *part, DistributionFunction *f,
     MagneticField2D *mf,
     const slibreal_t rho, const slibreal_t p1,
@@ -600,7 +613,7 @@ void ParticleGenerator::InitializeParticle(
     const unsigned int ir, const unsigned int i1,
     const unsigned int i2, const unsigned int izeta
 ) {
-	slibreal_t d=0.0, _dp1=(dp1==0?1:dp1), _dp2=(dp2==0?1:dp2), z0;
+	slibreal_t d=0.0, _dp1=(dp1==0?1:dp1), _dp2=(dp2==0?1:dp2), z0, dz0;
     part->SetIndices(ir, i1, i2, izeta);
     part->SetNumberOfPoints(this->nr, this->n1, this->n2, this->nzeta);
 	part->InitializeMomentum(mom1type, mom2type, p1, p2, zeta, _dp1, _dp2, dzeta);
@@ -608,9 +621,22 @@ void ParticleGenerator::InitializeParticle(
 	if (include_drifts)
         d = this->rhoeff[i1][i2] - this->rhomin;
 
-    z0 = this->CalculateVerticalOrbitDriftShift(
-        mf, this->mass, this->charge, part->GetPpar(), part->GetPperp(), rho
-    );
+    if (!LocateLaunchPoint(mf, ir, rho, part->GetPpar(), part->GetPperp(), z0, dz0))
+        return false;
+
+    part->SetDZ0(dz0);
+    // (if the particle position is specified, the guiding-center is
+    // launched one Larmor radius away from the minimum-B surface)
+    part->SetAtMinimumB(this->specified_position == Particle::POSITION_GUIDINGCENTER);
+
+    // Without drifts, the two legs of a trapped orbit coincide, and the
+    // orbits with pitches +xi and -xi are the same. If both are
+    // part of the grid, each should only contribute half.
+    const slibreal_t xi = part->GetXi();
+    if (!include_drifts && xi != 0 && -xi >= ximin-SQRT_REAL_EPSILON && -xi <= ximax+SQRT_REAL_EPSILON)
+        part->SetTrappedWeight(0.5);
+    else
+        part->SetTrappedWeight(1.0);
 
     // Evaluate distribution function
 	if (f != nullptr)
@@ -626,6 +652,8 @@ void ParticleGenerator::InitializeParticle(
         part->InitializePosition(this->specified_position, rho, z0, 1.0, d);
     else
         part->InitializePosition(this->specified_position, rho, z0, dr, d);
+
+    return true;
 }
 
 /**
@@ -696,9 +724,8 @@ bool ParticleGenerator::Generate(Particle *part, MagneticField2D *mf, Distributi
     }
 
 	if (success) {
-        if (!include_drifts || r >= this->rhoeff[li1][li2])
-            this->InitializeParticle(part, f, mf, r, p1, p2, zeta, lir, li1, li2, lizeta);
-        else
+        // Skip points which are not minima of the magnetic field
+        if (!this->InitializeParticle(part, f, mf, r, p1, p2, zeta, lir, li1, li2, lizeta))
             return Generate(part, mf, f);
     }
 
@@ -780,110 +807,76 @@ slibreal_t ParticleGenerator::CalculateRadialOrbitDriftShift(
 }
 
 /**
- * Calculates the expected shift of the
- * effective magnetic axis due to orbit drifts
- * in the radial direction. This is done using
- * a basic line search algorithm, to minimize
- * the poloidal guiding-center speed.
- *
- * ppar:  Parallel momentum of particle.
- * pperp: Perpendicular momentum of particle.
- *
- * RETURNS the amount by which the magnetic
- * axis is shifted in the radial direction
- * (including sign) due to drifts.
+ * Determine the range of pitches covered by the momentum grid.
  */
-slibreal_t ParticleGenerator::CalculateVerticalOrbitDriftShift(
-    MagneticField2D *magfield, const slibreal_t m, const slibreal_t q,
-    const slibreal_t ppar, const slibreal_t pperp, const slibreal_t r
+void ParticleGenerator::DeterminePitchRange() {
+    slibreal_t ppar, pperp, xi;
+
+    this->ximin = 1;
+    this->ximax =-1;
+
+    for (unsigned int i = 0; i < n1; i++) {
+        for (unsigned int j = 0; j < n2; j++) {
+            Particle::ToPP(p10 + i*dp1, p20 + j*dp2, this->mom1type, this->mom2type, &ppar, &pperp);
+            xi = ppar / hypot(ppar, pperp);
+
+            if (xi < this->ximin) this->ximin = xi;
+            if (xi > this->ximax) this->ximax = xi;
+        }
+    }
+}
+
+/**
+ * Find the vertical position from which to launch a particle, so
+ * that it starts in the point of minimum magnetic field strength
+ * along its orbit. The user-specified major radius refers to the
+ * same point.
+ *
+ * The magnetic field is stationary along the orbit everywhere on the
+ * curve S = B* . grad(B) = 0 (see 'MinimumBSurface'). It has a minimum
+ * if
+ *
+ *    ppar * dS/dZ * (dZ/dt - Z0'(R) * dR/dt) > 0,
+ *
+ * and otherwise a maximum. In the latter case, the orbit passes
+ * through a point with lower magnetic field strength, and is
+ * represented by another point of the grid.
+ *
+ * ir:          Index of radial grid point.
+ * r:           Major radius of radial grid point.
+ * ppar, pperp: Momentum of particle.
+ * z0:          On return, the vertical launch position.
+ * dz0:         On return, derivative of z0 with respect to r.
+ *
+ * RETURNS true if the magnetic field has a minimum in the point.
+ */
+bool ParticleGenerator::LocateLaunchPoint(
+    MagneticField2D *magfield, const unsigned int ir, const slibreal_t r,
+    const slibreal_t ppar, const slibreal_t pperp,
+    slibreal_t &z0, slibreal_t &dz0
 ) {
-	const slibreal_t invphi = 0.5*(sqrt(5.0)-1.0),	// Inverse golden ratio
-        invphi2 = invphi*invphi;
-	slibreal_t a=0, b=0,
-			   c, d, h,
-			   Xpol_c = 0, Xpol_d = 0;
-	
-    if (r == magfield->GetMagneticAxisR())
-        return magfield->GetMagneticAxisZ();
+    slibreal_t dSdZ, Xdotr, Xdotz, R = r, Z;
+    const slibreal_t a = (include_drifts ? this->mass*LIGHTSPEED*ppar/this->charge : 0);
 
-    auto xpol = [this, &magfield, &m, &q, &ppar, &pperp, &r](const slibreal_t z) {
-        slibreal_t Xdotr, Xdotz;
-        _Calculate_Xpol(magfield, this->include_drifts, m, q, ppar, pperp, r, z, Xdotr, Xdotz);
+    this->minimumB->Locate(magfield, ir, r, a, z0, dz0, dSdZ);
 
-        return fabs(Xdotr);
-    };
+    // Without drifts, all points between the magnetic axis and
+    // the outboard edge are minima.
+    if (!include_drifts)
+        return true;
 
-    // Bracket the interval
-    a = magfield->GetMagneticAxisZ();
-    b = a + SQRT_REAL_EPSILON;
+    // Outside of the plasma? (let the ParticlePusher handle it)
+    if (dSdZ == 0)
+        return true;
 
-    Xpol_c = xpol(a);
-    Xpol_d = xpol(b);
-    c = xpol(a-SQRT_REAL_EPSILON);
+    // The direction of grad(B) may be undefined exactly on the axis
+    if (fabs(R - magfield->GetMagneticAxisR()) < this->minimumB->GetAxisOffset())
+        R += this->minimumB->GetAxisOffset();
 
-    d = Xpol_d - Xpol_c;        // f(x+h) - f(x)
-    slibreal_t db = 0.05 * (r-magfield->GetMagneticAxisR()) * (d>0?(+1):(-1));
+    Z = z0 + dz0*(R-r);
+    _Calculate_Xpol(magfield, true, this->mass, this->charge, ppar, pperp, R, Z, Xdotr, Xdotz);
 
-    if (d > 0) {
-        b = a - db;
-        Xpol_d = xpol(b);
-    }
-
-	int iter = 0;
-	const int MAXITER = 500;
-    while ((Xpol_d=xpol(b)) < Xpol_c && iter < MAXITER) {
-        b -= db;
-		iter++;
-	}
-
-	if (iter >= MAXITER)
-		throw ParticleGeneratorException(
-			"Divergence when determining orbit drift shift at r = %.16e, ppar = %.16e, pperp = %.16e.",
-			r, ppar, pperp
-		);
-    
-    // Carry out the golden-section search
-    if (a > b) {
-        c = a;
-        a = b;
-        b = c;
-    }
-
-    h = b-a;
-
-    if (h <= this->drift_shift_tolerance)
-        return 0.5*(a+b);
-
-    c = a + h*invphi2;
-    d = a + h*invphi;
-    Xpol_c = xpol(c);
-    Xpol_d = xpol(d);
-
-    unsigned int n = ceil(log(this->drift_shift_tolerance/h) / log(invphi)), i;
-
-
-    for (i = 0; i < n; i++) {
-		if (Xpol_c < Xpol_d) {
-			b = d;
-			d = c;
-			Xpol_d = Xpol_c;
-            h *= invphi;
-			c = a + h*invphi2;
-			Xpol_c = xpol(c);
-		} else {
-			a = c;
-			c = d;
-			Xpol_c = Xpol_d;
-            h *= invphi;
-			d = a + h*invphi;
-			Xpol_d = xpol(d);
-		}
-	}
-
-    if (Xpol_c < Xpol_d)
-        return ((a+d)*0.5);
-    else
-        return ((b+c)*0.5);
+    return (ppar * dSdZ * (Xdotz - dz0*Xdotr) > 0);
 }
 
 /**
@@ -929,7 +922,7 @@ void ParticleGenerator::_Calculate_Xpol(
     } else {
         Vector<3> B(mfd.B), bhat(B / mfd.Babs);
         Xdotr = bhat[0];
-        Xdotz = bhat[1];
+        Xdotz = bhat[2];
     }
 }
 

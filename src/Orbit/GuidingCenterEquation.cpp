@@ -113,6 +113,30 @@ Vector<6>& GuidingCenterEquation::Evaluate(const slibreal_t __UNUSED__(T), const
 }
 
 /**
+ * Evaluates ppar * B* . grad(B), which has the same sign as the
+ * time derivative of the magnetic field strength along the orbit.
+ *
+ * zval: Solution (6 elements).
+ * Babs: On return, the magnetic field strength.
+ */
+slibreal_t GuidingCenterEquation::EvaluateBdot(const slibreal_t *zval, slibreal_t &Babs) {
+    const slibreal_t ppar = zval[COORD_PPAR];
+    struct magnetic_field_data &mfd = magfield->EvalDerivatives(
+        zval[COORD_X], zval[COORD_Y], zval[COORD_Z]
+    );
+    slibreal_t a = 0, S = 0;
+
+    if (this->include_drifts)
+        a = this->particle->GetMass()*LIGHTSPEED*ppar / (this->particle->GetCharge()*mfd.Babs);
+
+    for (int i = 0; i < 3; i++)
+        S += (mfd.B[i] + a*mfd.curlB[i]) * mfd.gradB[i];
+
+    Babs = mfd.Babs;
+    return ppar*S;
+}
+
+/**
  * Returns the radial coordinate of the guiding-center,
  * as defined by the given 6-dimensional solution vector.
  *

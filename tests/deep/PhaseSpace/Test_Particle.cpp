@@ -98,7 +98,7 @@ bool Test_Particle::CheckParticleGeneration(
 			jacobian = c1.p*c1.pperp / ijacobian;
 
 			try {
-				p.InitializeMomentum(t1, t2, p1, p2, 1.0, 1.0);
+				p.InitializeMomentum(static_cast<Particle::coordinate>(t1), static_cast<Particle::coordinate>(t2), p1, p2, 0.0, 1.0, 1.0, 1.0);
 				soft_jacobian = p.GetJMomentum1() * p.GetJMomentum2();
 
 				if (fabs((c1.gamma - p.GetGamma())/c1.gamma) > TEST_PARTICLE_LIMIT) {

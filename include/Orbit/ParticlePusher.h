@@ -61,6 +61,15 @@ class ParticlePusher {
                      restflag;          // Number of timesteps during which the particle
                                         // hasn't moved vertically.
 
+        // Quantities for following the variation of the magnetic
+        // field strength along orbits launched from a minimum of B
+        bool trackMinimumB = false,     // True if the period is determined from the minima of B
+             discard_flag = false;      // True if orbit passes through a deeper minimum of B
+        slibreal_t bdotprev,            // ~dB/dt in previous time step
+                   Binit, pparinit,     // Initial magnetic field strength and parallel momentum
+                   poloidal_time;       // Time when last returning to the starting point
+        unsigned int nreturns, nminima; // Number of returns to starting point/other minima passed
+
         uint32_t ntimesteps;            // Number of time steps per orbit
 
         Orbit *CreateOrbit(Orbit*, slibreal_t);
@@ -85,6 +94,9 @@ class ParticlePusher {
         slibreal_t GetPositionR(SOFTEquation*, Integrator<6>*);
         slibreal_t GetPositionZ(SOFTEquation*, Integrator<6>*);
         bool MaxTimeReached(slibreal_t, slibreal_t);
+        bool IsAtRest(slibreal_t);
+        void InitMinimumBTracking(SOFTEquation*, Integrator<6>*);
+        bool TrackMinimumB(SOFTEquation*, Integrator<6>*, slibreal_t);
         void ResetPoloidalTime();
 
         void SetupTimingIntegrator();

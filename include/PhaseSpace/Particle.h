@@ -25,7 +25,10 @@ class Particle {
 
 	private:
 		slibreal_t rho,					// Particle radius (trajectory coordinate)
-                   z0;                  // Initial vertical position
+                   z0,                  // Initial vertical position
+                   dz0=0;               // Derivative of z0 with respect to rho (along minimum-B surface)
+        bool minimumB=false;            // True if launched from the minimum-B surface
+        slibreal_t trapped_weight=1;    // Weight to give orbit if it turns out to be trapped
 		slibreal_t drift_shift;			// Drift orbit shift (in 1st order GC theory)
 		enum position position_type;	// Which position is specified (particle or GC).
 										// Values according to 'Particle::POSITION_XXX' below.
@@ -108,6 +111,9 @@ class Particle {
 		slibreal_t GetRho()         const { return this->rho; }
         slibreal_t GetDRho()        const { return this->drho; }
         slibreal_t GetZ0()          const { return this->z0; }
+        slibreal_t GetDZ0()         const { return this->dz0; }
+        bool IsAtMinimumB()         const { return this->minimumB; }
+        slibreal_t GetTrappedWeight() const { return this->trapped_weight; }
 
 		slibreal_t GetGamma()       const { return this->gamma; }
 		slibreal_t GetMomentum()    const { return this->pmag; }
@@ -136,6 +142,10 @@ class Particle {
 
 		void SetDriftShift(const slibreal_t v)  { this->drift_shift = v; }
 		void SetRho(const slibreal_t v)         { this->rho = v; }
+
+        void SetDZ0(const slibreal_t v)         { this->dz0 = v; }
+        void SetAtMinimumB(const bool v)        { this->minimumB = v; }
+        void SetTrappedWeight(const slibreal_t v) { this->trapped_weight = v; }
 
         void SetF(const slibreal_t v)           { this->f = v; }
 		void SetGamma(const slibreal_t v)       { this->gamma = v; }

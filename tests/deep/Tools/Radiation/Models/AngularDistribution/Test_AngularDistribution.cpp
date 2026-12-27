@@ -10,6 +10,6 @@
  * Run all the tests in the module.
  */
 bool Test_AngularDistribution::Run() {
-    
+    return true;
 }
 

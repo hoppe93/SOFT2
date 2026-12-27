@@ -74,6 +74,7 @@ class Orbit {
         ~Orbit();
         void CopyTo(Orbit*);
 		Orbit *Create(slibreal_t, Integrator<6>*, Integrator<6>*, Integrator<6>*, SOFTEquation*, Particle*, slibreal_t, orbit_class_t, bool);
+        Orbit *Discard(Particle*);
 
         unsigned int GetNTau() const { return this->ntau; }
         bool HasBDerivatives() const { return this->hasBDerivatives; }

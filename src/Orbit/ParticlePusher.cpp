@@ -312,12 +312,8 @@ slibreal_t ParticlePusher::FindPoloidalTime(SOFTEquation *eqn, Integrator<6> *in
 slibreal_t ParticlePusher::GetPoloidalTime(slibreal_t z) {
     // If the particle doesn't move vertically,
     // poloidal time is not defined
-    if (fabs(z-zprev) < integrator_tol) {
-        restflag++;
-        if (restflag >= 2) {
-            return (++zpass);
-        }
-    } else restflag = 0;
+    if (IsAtRest(z))
+        return (++zpass);
 
     if ((zprev < zinit && zinit < z) ||
         (zprev > zinit && zinit > z))
@@ -329,6 +325,108 @@ slibreal_t ParticlePusher::GetPoloidalTime(slibreal_t z) {
         return 0.0;
     else
         return (zpass/2);
+}
+
+/**
+ * Checks if the particle has stopped moving vertically.
+ *
+ * z: Current vertical position of particle.
+ */
+bool ParticlePusher::IsAtRest(slibreal_t z) {
+    if (fabs(z-zprev) < integrator_tol)
+        restflag++;
+    else
+        restflag = 0;
+
+    return (restflag >= 2);
+}
+
+/**
+ * Prepare for following the magnetic field strength along
+ * an orbit which starts in a minimum of B.
+ */
+void ParticlePusher::InitMinimumBTracking(SOFTEquation *eqn, Integrator<6> *intg) {
+    slibreal_t *sol = intg->LastSolution();
+
+    // B increases away from the starting point
+    this->bdotprev = 1;
+    this->pparinit = sol[GuidingCenterEquation::COORD_PPAR];
+    this->poloidal_time = 0;
+    this->nreturns = this->nminima = 0;
+
+    eqn->EvaluateBdot(sol, this->Binit);
+}
+
+/**
+ * Check if the particle passed a minimum of the magnetic field
+ * strength during the last time step. There are two possibilities:
+ *
+ *   (1) The particle has returned to its starting point, and thus
+ *       completed one poloidal orbit.
+ *   (2) The orbit has another minimum. This is the case for trapped
+ *       orbits, with one minimum on each leg. Since both minima can be
+ *       part of the phase-space grid, the orbit would be counted twice.
+ *       Therefore, if B is lower than in the starting point, the
+ *       'discard_flag' is set.
+ *
+ * z: Current vertical position of particle.
+ *
+ * RETURNS true if no more time steps should be taken.
+ */
+bool ParticlePusher::TrackMinimumB(SOFTEquation *eqn, Integrator<6> *intg, slibreal_t z) {
+    const unsigned int MAX_MINIMA = 1000;
+    slibreal_t B, f[2*6], t[2];
+
+    if (IsAtRest(z))
+        return true;
+    zprev = z;
+
+    const slibreal_t prev = this->bdotprev;
+    const slibreal_t bdot = eqn->EvaluateBdot(intg->LastSolution(), B);
+    if (bdot != 0)
+        this->bdotprev = bdot;
+
+    if (!(prev < 0 && bdot > 0))
+        return false;
+
+    // Locate the minimum using bisection
+    const unsigned int nt = intg->StepsTaken();
+    slibreal_t a = intg->TimeAt(nt-2), b = intg->TimeAt(nt-1), x = b;
+    for (int i = 0; i < 40; i++) {
+        x = 0.5*(a+b);
+        intg->OutputDense(1, x, x, f, t);
+
+        if (eqn->EvaluateBdot(f, B) < 0)
+            a = x;
+        else
+            b = x;
+    }
+
+    const slibreal_t
+        dR = eqn->GetPositionR(f) - this->rinit,
+        dZ = eqn->GetPositionZ(f) - this->zinit;
+
+    // Back at starting point?
+    if (f[GuidingCenterEquation::COORD_PPAR]*this->pparinit > 0 &&
+        hypot(dR, dZ) < 1e-2*magfield->GetMagneticAxisR()) {
+
+        this->poloidal_time = x;
+        return (++this->nreturns >= this->maxtime);
+    }
+
+    // Without drifts, B is the same in both minima of trapped
+    // orbits. These are instead weighted (see 'ParticleGenerator').
+    if (this->globset->include_drifts && B < this->Binit) {
+        this->discard_flag = true;
+        return true;
+    }
+
+    if (++this->nminima > MAX_MINIMA)
+        throw ParticlePusherException(
+            "Unable to determine poloidal time for orbit that does not close on itself."
+        );
+
+    return false;
 }
 
 /**
@@ -467,13 +565,20 @@ slibreal_t ParticlePusher::RunTimingIntegrator(Particle *p) {
  */
 Orbit *ParticlePusher::Push(Particle *p) {
     slibreal_t poltime=0.0;
+    discard_flag = false;
 
     // Run timing integrator if necessary to determine
     // the poloidal transit time
     if (this->useTimingIntegrator)
         RunTimingIntegrator(p);
 
+    if (discard_flag)
+        return retorbit->Discard(p);
+
     RunIntegrator(this->equation, this->integrator1, p);
+
+    if (discard_flag)
+        return retorbit->Discard(p);
 
     // If the chosen time unit is 'poloidal time', and
     // the particle appears to not move in the poloidal
@@ -493,6 +598,8 @@ Orbit *ParticlePusher::Push(Particle *p) {
     if (this->timeunit == ORBITTIMEUNIT_POLOIDAL) {
         if (this->useTimingIntegrator)
             poltime = FindPoloidalTime(this->timingEquation, this->timingIntegrator);
+        else if (this->trackMinimumB)
+            poltime = this->poloidal_time;
         else
             poltime = FindPoloidalTime(this->equation, this->integrator1);
     }
@@ -548,13 +655,26 @@ void ParticlePusher::RunIntegrator(SOFTEquation *eqn, Integrator<6> *intg, Parti
     ResetDomainCheck();
     ResetPoloidalTime();
 
+    // If the orbit starts in a minimum of B, its period is the time
+    // it takes to return to that point. Otherwise, count the
+    // number of times the orbit passes its initial Z.
+    this->trackMinimumB = (this->timeunit == ORBITTIMEUNIT_POLOIDAL && p->IsAtMinimumB());
+    if (this->trackMinimumB)
+        InitMinimumBTracking(eqn, intg);
+
     // Advance in time
     slibreal_t T, R, Z;
+    bool done;
     do {
         T = intg->Step();
         R = GetPositionR(eqn, intg);
         Z = GetPositionZ(eqn, intg);
-    } while (!MaxTimeReached(T, Z) && InsideDomainBounds(R, Z));
+
+        if (this->trackMinimumB)
+            done = TrackMinimumB(eqn, intg, Z);
+        else
+            done = MaxTimeReached(T, Z);
+    } while (!done && InsideDomainBounds(R, Z));
 }
 
 /**
