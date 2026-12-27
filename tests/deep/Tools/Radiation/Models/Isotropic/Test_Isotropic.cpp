@@ -39,7 +39,7 @@ bool Test_Isotropic::CheckIsotropicEmission(Isotropic *iso) {
         x, p, 0.0, 0.0, 0.0, 0.0, 0.0, det->GetPosition(), B, Bvec, Bvec, m, q, 0, 0, 0
     );
 
-    iso->HandleParticle(rp, 0.0, 1.0);
+    iso->HandleParticle(rp, ORBIT_TYPE_GUIDING_CENTER, 0.0, 1.0);
 
     slibreal_t
         In = NumericIntegral(det, rp),

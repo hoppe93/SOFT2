@@ -97,13 +97,11 @@ ParticlePusher *Test_ParticlePusher::GenerateOrbit_push(const slibreal_t r, cons
     ParticlePusher *pp = new ParticlePusher(mfa, &globset, &cb, &eq);
 
     Particle *par = new Particle();
-    par->InitializeMomentum(Particle::COORDINATE_P, Particle::COORDINATE_THETAP, p, thetap, 1.0, 1.0);
+    par->InitializeMomentum(Particle::COORDINATE_P, Particle::COORDINATE_THETAP, p, thetap, 0.0, 1.0, 1.0, 1.0);
     if (eqn == "guiding-center")
         par->InitializePosition(Particle::POSITION_GUIDINGCENTER, r, 0.0, 1.0, 0.0);
     else if (eqn == "particle")
         par->InitializePosition(Particle::POSITION_PARTICLE, r, 0.0, 1.0, 0.0);
-
-    pp->ToggleJacobianCalculation(false);
 
     pp->Push(par);
 
