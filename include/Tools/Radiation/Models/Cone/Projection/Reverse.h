@@ -11,6 +11,12 @@ namespace __Radiation {
             ConeProjectionReverse(Detector *det) : ConeProjection(det) {}
 
             virtual slibreal_t ComputeOverlappingFraction(RadiationParticle*);
+            void FindCircleIntersectionPoints(
+                Vector<3>&, Vector<3>&, Vector<3>&,
+                Vector<3>&, Vector<3>&, slibreal_t,
+                unsigned int&, slibreal_t[8], unsigned int&
+            );
+            slibreal_t GetParameterT(const slibreal_t, const slibreal_t, const slibreal_t);
             void SetupBasisVectors(Vector<3>&, Vector<3>&, Vector<3>&);
     };
 }

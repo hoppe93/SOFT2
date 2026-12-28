@@ -67,12 +67,19 @@ All options
 .. option:: projection
 
    :Default value: ``reverse``
-   :Allowed values: ``reverse`` (or ``original``)
+   :Allowed values: ``reverse``, ``exact`` or ``original``
 
    The cone model relies on a projection of either the guiding-center cone onto
    the detector plane, or the detector surface onto the guiding-center velocity
    orthogonal plane. The ``original`` projection does the former, while the
-   ``reverse`` projection does the latter.
+   ``reverse`` projection does the latter. The ``exact`` projection projects
+   onto neither plane. It instead determines which part of the cone lies within
+   the four planes bounding the rays from the particle which hit the detector.
+
+   Note that the ``reverse`` projection can give strongly incorrect results when
+   the detector straddles the plane perpendicular to the guiding-center
+   velocity, for example at the bounce points of trapped orbits, or for any
+   pitch angle with ``torquad = trapz``. Use ``exact`` in these cases.
 
    Note that the ``original`` model at the time of writing contains a bug and
    should be avoided.

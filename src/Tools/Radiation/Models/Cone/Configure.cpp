@@ -11,6 +11,7 @@
 #include "Tools/Radiation/Models/Cone/ConeSynchrotronEmission.h"
 #include "Tools/Radiation/Models/Cone/ConeUnitEmission.h"
 #include "Tools/Radiation/Models/Cone/Projection/ConeProjection.h"
+#include "Tools/Radiation/Models/Cone/Projection/Exact.h"
 #include "Tools/Radiation/Models/Cone/Projection/Original.h"
 #include "Tools/Radiation/Models/Cone/Projection/Reverse.h"
 
@@ -47,7 +48,9 @@ void Cone::Configure(struct global_settings *globset, ConfigBlock *conf, ConfigB
 
     // projection
     if (conf->HasSetting("projection")) {
-        if ((*conf)["projection"] == "original") {
+        if ((*conf)["projection"] == "exact")
+            this->projection = new ConeProjectionExact(this->parent->detector);
+        else if ((*conf)["projection"] == "original") {
             this->projection = new ConeProjectionOriginal(this->parent->detector);
             SOFT::PrintWarning(SOFT::WARNING_TRMC_BUGGY_CONE_MODEL, "A buggy cone model is being used. Please, be careful.");
         } else if ((*conf)["projection"] == "reverse")

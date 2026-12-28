@@ -25,6 +25,7 @@
 #include "Tools/Radiation/Models/Cone/Test_SynchrotronEmission.h"
 #include "Tools/Radiation/Models/Cone/Bremsstrahlung/Test_BremsstrahlungScreenedEmission.h"
 #include "Tools/Radiation/Models/Cone/Bremsstrahlung/Test_BremsstrahlungEmission.h"
+#include "Tools/Radiation/Models/Cone/Exact/Test_ConeProjectionExact.h"
 #include "Tools/Radiation/Models/Cone/Reverse/Test_ConeProjectionReverse.h"
 #include "Tools/Radiation/Models/Isotropic/Test_Isotropic.h"
 
@@ -47,6 +48,7 @@ void init() {
     add_test(new Output_AngularDistributionDrifts("radiation_model_angdist_synchrotron_drifts_output"));
     add_test(new Test_AngularDistributionDrifts("radiation_model_angdist_synchrotron_drifts"));
     add_test(new Test_ConeProjection("radiation_model_cone_projection"));
+    add_test(new Test_ConeProjectionExact("radiation_model_cone_projection_exact"));
     add_test(new Test_ConeProjectionReverse("radiation_model_cone_projection_reverse"));
     add_test(new Test_SynchrotronEmission("radiation_model_cone_synchrotron"));
     add_test(new Test_BremsstrahlungScreenedEmission("radiation_model_cone_bremsstrahlung_screened")); 
