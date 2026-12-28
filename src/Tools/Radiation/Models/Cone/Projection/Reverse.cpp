@@ -2,11 +2,23 @@
  * Reverse projection.
  * Based on a model suggested by Ola Embréus and
  * developed by Mathias Hoppe.
+ *
+ * The emission directions of a guiding-center are
+ *
+ *   d(w) = cos(thetap) phat + sin(thetap) (cos(w) g1 + sin(w) g2),
+ *
+ * and the overlapping fraction is the fraction of the angles w for which
+ * the ray from the particle along d(w) hits the detector. The rays from
+ * the particle which hit the (square) detector form a pyramid, bounded by
+ * four planes through the particle. Hence d(w) hits the detector if
+ * n.d(w) >= 0 for the inward normals n of all four planes, and each such
+ * condition excludes (at most) a single arc of the circle. No projection
+ * onto a plane is made, so nothing is singular when the detector
+ * straddles the plane perpendicular to phat.
  */
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
 #include <softlib/Vector.h>
 #include "Tools/Radiation/Models/Cone.h"
 #include "Tools/Radiation/Models/Cone/Projection/Reverse.h"
@@ -26,168 +38,122 @@ slibreal_t ConeProjectionReverse::ComputeOverlappingFraction(RadiationParticle *
     Vector<3> &phat = rp->GetPHat(),
         &e1 = detector->GetEHat1(),
         &e2 = detector->GetEHat2();
-    Vector<3> g1, g2, r0, r;
-    slibreal_t tanThetap, rd, t[8];
-    unsigned int nt = 0, t0Intersects = 0;
-    bool t0Inside;
+    Vector<3> g1, g2;
     
-    if (rp->GetPpar() != 0)
-        tanThetap = fabs(rp->GetPperp() / rp->GetPpar());
-    else {
+    const slibreal_t ppar = rp->GetPpar(), pperp = rp->GetPperp();
+    if (ppar == 0) {
         // TODO Implement radiation from stationary GCs
         return 0.0;
     }
+
+    const slibreal_t
+        pn = hypot(ppar, pperp),
+        cosThetap = fabs(ppar) / pn,
+        sinThetap = fabs(pperp) / pn;
     
+    // Vector from the particle to the center of the detector
+    const slibreal_t rd2 = 0.5 * detector->GetAperture();
+    Vector<3> center = detector->GetPosition() - rp->GetPosition();
+
+    // Quick rejection of the (common) case where the cone misses the sphere
+    // circumscribing the detector, which subtends the half-angle 'rho'
+    const slibreal_t
+        L = center.Norm(),
+        sinRho = sqrt(2.0) * rd2 / L;
+    if (sinRho < 1) {
+        const slibreal_t
+            cosRho = sqrt(1 - sinRho*sinRho),
+            cosAlpha = phat.Dot(center) / L;    // Angle between phat and center
+
+        // alpha > thetap + rho
+        if (cosAlpha < cosThetap*cosRho - sinThetap*sinRho)
+            return 0.0;
+        // alpha < thetap - rho (only possible if thetap > rho)
+        if (cosThetap < cosRho && cosAlpha > cosThetap*cosRho + sinThetap*sinRho)
+            return 0.0;
+    }
+
     SetupBasisVectors(phat, g1, g2);
 
-    rd = detector->GetAperture();
-    /****************************
-     * FIND INTERSECTION POINTS *
-     ****************************/
-    // Base edge of detector
-    r0 = detector->GetPosition() + 0.5*rd*(e1 + e2) - rp->GetPosition();
+    // Vectors from the particle to the corners of the detector
+    Vector<3> corner[4] = {
+        center + rd2*(e1 + e2),
+        center + rd2*(e2 - e1),
+        center - rd2*(e1 + e2),
+        center + rd2*(e1 - e2)
+    };
 
-    r=-rd*e1; FindCircleIntersectionPoints(r0, r, phat, g1, g2, tanThetap, t0Intersects, t, nt);
-    r=-rd*e2; FindCircleIntersectionPoints(r0, r, phat, g1, g2, tanThetap, t0Intersects, t, nt);
+    /********************************
+     * LOCATE THE EXCLUDED ARCS     *
+     ********************************/
+    slibreal_t start[8], end[8];
+    unsigned int narcs = 0;
+    for (unsigned int k = 0; k < 4; k++) {
+        Vector<3> n = Vector<3>::Cross(corner[k], corner[(k+1)%4]);
+        slibreal_t orientation = n.Dot(center);
 
-    r0 -= rd*(e1 + e2);
+        // Particle in the plane of the detector
+        if (orientation == 0)
+            return 0.0;
+        else if (orientation < 0)
+            n = -1.0*n;
 
-    r=+rd*e1; FindCircleIntersectionPoints(r0, r, phat, g1, g2, tanThetap, t0Intersects, t, nt);
-    r=+rd*e2; FindCircleIntersectionPoints(r0, r, phat, g1, g2, tanThetap, t0Intersects, t, nt);
+        // The ray hits on this side of the plane if A + B cos(w) + C sin(w) >= 0
+        const slibreal_t
+            A = cosThetap * n.Dot(phat),
+            B = sinThetap * n.Dot(g1),
+            C = sinThetap * n.Dot(g2),
+            R = hypot(B, C);
 
-    /************************************
-     * CLASSIFY HIT (FULL/PARTIAL/MISS) *
-     ************************************/
-    // Is (x, y) = (tanThetap, 0) inside the detector?
-    t0Inside = (t0Intersects%2 == 1);
-    if (nt == 0) {  // No intersections?
-        if (t0Inside) return 1.0;   // Full hit!
-        else return 0.0;    // Miss
-    }
-    
-    /****************************
-     * SORT INTERSECTION POINTS *
-     ****************************/
-    vector<slibreal_t> tvec(t, t+nt);
-    sort(tvec.begin(), tvec.end());
+        if (A >= R)         // Entire circle is on the inside
+            continue;
+        else if (A <= -R)   // Entire circle is on the outside
+            return 0.0;
 
-    /************************
-     * SUM UP CONTRIBUTIONS *
-     ************************/
-    slibreal_t I = 0, s =-1.0;
-    for (vector<slibreal_t>::iterator it = tvec.begin(); it != tvec.end(); it++) {
-        I += s * (*it);
-        s = -s;
-    }
+        // Excluded arc: |w - w0| < halfWidth
+        const slibreal_t
+            w0 = atan2(-C, -B),
+            halfWidth = acos(A / R);
+        slibreal_t w1 = w0 - halfWidth;
+        if (w1 < 0)
+            w1 += 2.0*M_PI;
+        const slibreal_t w2 = w1 + 2.0*halfWidth;
 
-    if (t0Inside) return 1.0 - I;
-    else return I;
-}
-
-/**
- * Find all intersection points between the emission circle
- * and the detector boundary described by the vector 'r',
- * originating from 'r0'.
- *
- * r0:           'Base' detector edge point
- * r:            Vector along which intersection should be
- *               checked (parametrisation is 'r0 + s*r',
- *               s in [0,1]).
- * phat:         Unit vector in direction of GC motion.
- * g1, g2:       Vectors spanning 'emission' plane
- *               (plane perpendicular to phat).
- * tanThetap:    Tangens of pitch angle.
- * t0Intersects: Number intersections between straight line
- *               along x from t0: (x, y) = (tanThetap, 0) and
- *               the detector edge under consideration.
- *               (variable updated by this function).
- * t:            Intersection points (updated by this function).
- * nt:           Number populated elements in 't' (updated
- *               by this function).
- */
-void ConeProjectionReverse::FindCircleIntersectionPoints(
-    Vector<3> &r0, Vector<3> &r, Vector<3> &phat,
-    Vector<3> &g1, Vector<3> &g2,
-    slibreal_t tanThetap, unsigned int &t0Intersects,
-    slibreal_t t[8], unsigned int &nt
-) {
-    slibreal_t s, x, y, csd, tt;
-
-    slibreal_t
-        a1 = r0.Dot(g1),   a2 = r0.Dot(g2),
-        b1 = r.Dot(g1),    b2 = r.Dot(g2),
-        c  = r0.Dot(phat), d =  r.Dot(phat),
-        tan2Thetap = tanThetap*tanThetap;
-
-    slibreal_t
-        den = b1*b1 + b2*b2 - d*d*tan2Thetap,
-        num1 = c*d*tan2Thetap - a1*b1 - a2*b2,
-        num2 = c*c*tan2Thetap - a1*a1 - a2*a2,
-        num1den = num1 / den,
-        sqr = num1den*num1den + num2 / den,
-        rt;
-
-    // Only allow GC to emit in the forward direction
-    if (c+d <= 0)
-        return;
-
-    // Determine if the point
-    //   (x,y) = (tanThetap, 0)
-    // lies inside the detector
-    if (b2 != 0) {
-        s  = -a2/b2;
-        tt = (a1*b2 - b1*a2) / (c*b2 - d*a2);
-
-        if (0 <= s && s <= 1 &&
-            tt >= tanThetap)
-            t0Intersects++;
+        // Split arcs crossing w = 2*pi
+        start[narcs] = w1;
+        end[narcs++] = min(w2, static_cast<slibreal_t>(2.0*M_PI));
+        if (w2 > 2.0*M_PI) {
+            start[narcs] = 0;
+            end[narcs++] = w2 - 2.0*M_PI;
+        }
     }
 
-    if (sqr < 0) return;
-    else rt = sqrt(sqr);
+    if (narcs == 0)
+        return 1.0;
 
-    // Evaluate +- solutions
-    if (num1den <= 1) { // + solution
-        s = num1den + rt;
-        
-        csd = 1.0 / (c + s*d);
-        x = (a1 + s*b1) * csd;
-        y = (a2 + s*b2) * csd;
-        if (0 <= s && s <= 1)
-            t[nt++] = GetParameterT(x, y, tanThetap);
+    /**************************************
+     * SUM UP THE ANGLES BETWEEN THE ARCS *
+     **************************************/
+    // Sort arcs by their starting angle
+    for (unsigned int i = 1; i < narcs; i++) {
+        for (unsigned int j = i; j > 0 && start[j] < start[j-1]; j--) {
+            swap(start[j], start[j-1]);
+            swap(end[j], end[j-1]);
+        }
     }
-    if (num1den >= 0) { // - solution
-        s = num1den - rt;
 
-        csd = 1.0 / (c + s*d);
-        x = (a1 + s*b1) * csd;
-        y = (a2 + s*b2) / (c + s*d);
-        if (0 <= s && s <= 1)
-            t[nt++] = GetParameterT(x, y, tanThetap);
+    // Gaps smaller than this are due to round-off
+    const slibreal_t tol = 1e-12;
+    slibreal_t covered = 0, included = 0;
+    for (unsigned int i = 0; i < narcs; i++) {
+        if (start[i] - covered > tol)
+            included += start[i] - covered;
+        covered = max(covered, end[i]);
     }
-}
+    if (2.0*M_PI - covered > tol)
+        included += 2.0*M_PI - covered;
 
-/**
- * Convert a cartesian point (x,y) to the corresponding
- * value of the parameter t used to parametrize the
- * emission circle.
- *
- * x:  Cartesian X position of the intersection point
- * y:  Cartesian Y position of the intersection point
- */
-slibreal_t ConeProjectionReverse::GetParameterT(
-    const slibreal_t x, const slibreal_t y, const slibreal_t tanThetap
-) {
-    slibreal_t p = x / tanThetap, t;
-    if (p >= 1.0)
-        t = 0.0;
-    else if (p <= -1.0)
-        t = 0.5;
-    else
-        t = acos(x / tanThetap) / (2.0*M_PI);
-
-    if (y >= 0) return t;
-    else return (1.0 - t);
+    return included / (2.0*M_PI);
 }
 
 /**
